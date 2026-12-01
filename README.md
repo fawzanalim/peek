@@ -53,18 +53,32 @@ same colours, like Google Lens but live and in every app.
 
 ## Install
 
-There is no store listing. Build it yourself (below) and install the APK.
+Download **`Peek-<version>.apk`** from the
+[latest release](https://github.com/fawzanalim/peek/releases/latest) and open it on your phone.
+There is no store listing.
 
-**Recommended: install over USB.** Android puts a "restricted settings" lock on accessibility
-access for apps installed from a file or a browser. Installing with `adb` avoids that lock:
+**Easiest: install over USB.** Android puts a "restricted settings" lock on accessibility access
+for apps installed from a file or a browser. Installing with `adb` avoids that lock:
 
 ```sh
-adb install app/build/outputs/apk/debug/Peek-debug.apk
+adb install Peek-1.1.apk
 ```
 
-If you install the APK file directly on the phone instead, Peek's setup screen walks you through
-lifting the lock (tap the greyed-out switch once, then *App info → ⋮ → Allow restricted settings*),
-with a picture of exactly where to tap.
+If you open the APK on the phone instead, Peek's setup screen walks you through lifting the lock
+(tap the greyed-out switch once, then *App info → ⋮ → Allow restricted settings*), with a picture of
+exactly where to tap.
+
+**Check it's genuine.** Release APKs are signed with Peek's release key. Its certificate SHA-256 is
+
+```
+c3:32:93:97:42:25:4f:bf:03:fc:4b:93:0c:f6:17:f7:2b:df:6a:ad:60:40:32:88:38:94:b4:7f:7f:59:19:90
+```
+
+which you can compare with `apksigner verify --print-certs Peek-1.1.apk`. Each release also lists
+the APK's own SHA-256.
+
+Updates install over the top and keep your settings. A build you made yourself is signed with a
+different key, so uninstall it before installing a release (and vice versa).
 
 ## First run
 
@@ -86,7 +100,9 @@ cd peek
 ./gradlew assembleDebug          # Windows: gradlew.bat assembleDebug
 ```
 
-The APK is written to `app/build/outputs/apk/debug/Peek-debug.apk`.
+The APK is written to `app/build/outputs/apk/debug/Peek-debug.apk`. Release builds
+(`./gradlew assembleRelease`) are signed only if a `keystore.properties` file with your own key
+is present at the repo root; it is git-ignored.
 
 ## Privacy
 

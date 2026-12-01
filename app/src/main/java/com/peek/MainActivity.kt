@@ -40,6 +40,10 @@ class MainActivity : Activity() {
 
     private enum class Screen { INTRO, SETUP, HOME, SETTINGS }
 
+    private companion object {
+        const val REPO = "https://github.com/fawzanalim/peek"
+    }
+
     private class Step(
         val title: String, val done: Boolean, val doneText: String, val why: String,
         val howTo: List<String>, val actions: List<Pair<String, () -> Unit>>,
@@ -627,9 +631,20 @@ class MainActivity : Activity() {
         root.addView(section("Help"), mw(24))
         val help = card().apply { setPadding(dp(6), dp(6), dp(6), dp(6)) }
         help.addView(settingsRow("How $name works", "Watch the short intro again", null) { showIntro(true) })
+        help.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, 1))
+        help.addView(settingsRow("Source code", "github.com/fawzanalim/peek · open source, MIT", null) {
+            openLink(REPO)
+        })
+        help.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, 1))
+        help.addView(settingsRow("Report a problem", "Open an issue on GitHub", null) { openLink("$REPO/issues") })
+        help.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, 1))
+        help.addView(settingsRow("Updates", "Download the latest version from GitHub", null) {
+            openLink("$REPO/releases/latest")
+        })
         root.addView(help, mw(8))
 
-        root.addView(tv("$name 1.1 · Built for Galaxy S26 Ultra", 13f, subColor).apply {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        root.addView(tv("$name $version · Built for Galaxy S26 Ultra", 13f, subColor).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(28), 0, 0)
         }, mw())
         setScreen(Screen.SETTINGS, root, animate = animate)
@@ -683,6 +698,8 @@ class MainActivity : Activity() {
         item("What it sends", "Nothing from your screen or photos ever leaves the phone. The only " +
             "internet use is downloading the Google language pack. Google's ML Kit may also report " +
             "anonymous usage stats, like how fast a translation ran, never your text or images.")
+        item("Check for yourself", "$name is open source. Every line that touches your screen is " +
+            "public at github.com/fawzanalim/peek.")
         item("Uninstalling", "Removes everything: the language pack, saved translations and settings. " +
             "$name doesn't use Android backup, so nothing comes back if you reinstall.")
 
@@ -701,6 +718,11 @@ class MainActivity : Activity() {
                 .show()
         }, mw(16))
         return c
+    }
+
+    private fun openLink(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            .onFailure { Toast.makeText(this, url, Toast.LENGTH_LONG).show() }
     }
 
     private fun confirmDeletePack() {

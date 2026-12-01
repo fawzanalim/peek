@@ -12,7 +12,9 @@
   where to tap at each step.
 - **Privacy.** New Privacy section in Settings and in the intro; saved translations can be
   cleared; the language pack can be deleted; Android backup is off.
-- Package name is now `com.peek` (a fresh install; uninstall older builds first).
+- Settings → Help links to the source code, issues and the latest release on GitHub.
+- First signed release build. Package name is now `com.peek` (a fresh install; uninstall older
+  builds first).
 
 ## 1.0
 

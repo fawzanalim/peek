@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2 — 2026-12-01
+
+- **No more flashing.** A sliding banner or auto-scrolling list now only hides the English
+  inside it, instead of the whole screen. Pop-ups and status-bar changes no longer hide anything
+  unless the app's text really moved.
+- **Lock screen fixed.** Locking the phone now always pauses Peek, and it stays paused after you
+  unlock. Tap the tab to resume.
+- **Leave it on the edge.** A paused Peek uses no battery: Android stops sending it screen
+  events. The tab comes back paused after a restart, and holding the side button now starts or
+  pauses translation instead of closing it.
+- **Optional setup steps.** The side button and battery steps can both be skipped.
+
 ## 1.1 — 2026-12-01
 
 - **Floating control.** Hold the edge tab to turn it into a bubble; tap the bubble for pause,

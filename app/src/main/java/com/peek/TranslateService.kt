@@ -61,12 +61,27 @@ class TranslateService : AccessibilityService() {
             val s = instance ?: return false
             enabled = on
             paused = false
+            if (on) s.screenOff = false     // started by the user, so the phone is clearly unlocked
+            s.prefs.edit().putBoolean("on", on).apply()
             s.stateChanged()
             runCatching {
                 TileService.requestListeningState(s, ComponentName(s, ToggleTile::class.java))
             }
             return true
         }
+
+        /** Side button: translate if it isn't, otherwise pause (the tab stays, ready to resume). */
+        fun toggle(): Boolean {
+            val s = instance ?: return false
+            if (!enabled || paused) return setOn(true)
+            s.togglePause()
+            return true
+        }
+
+        private const val EVENTS = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+            AccessibilityEvent.TYPE_VIEW_SCROLLED or
+            AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
 
         private const val MAX_ITEMS = 150
         private const val MOVE_SETTLE_MS = 160L
@@ -87,19 +102,45 @@ class TranslateService : AccessibilityService() {
     private lateinit var floater: Floater
     private var cameraUp = false
     private var locked = false          // lock screen showing: nothing is translated or drawn
+    val prefs by lazy { getSharedPreferences("p", MODE_PRIVATE) }
+
+    /** Set when the screen goes off, cleared only by a real unlock. Samsung's keyguard checks
+     *  alone weren't enough: Peek kept translating the lock screen. */
+    var screenOff = false
     private val lockWatcher = object : BroadcastReceiver() {
-        override fun onReceive(c: Context, i: Intent) { checkLock() }
+        override fun onReceive(c: Context, i: Intent) {
+            when (i.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOff = true
+                Intent.ACTION_USER_PRESENT -> screenOff = false
+                // No lock screen at all (lock type None): there's no unlock broadcast.
+                Intent.ACTION_SCREEN_ON -> if (!keyguard.isKeyguardLocked) screenOff = false
+            }
+            checkLock()
+        }
     }
     private val keyguard by lazy { getSystemService(KeyguardManager::class.java) }
     private val power by lazy { getSystemService(PowerManager::class.java) }
 
-    /** Asked live every time rather than trusted from the last broadcast: a missed or late
-     *  screen-off/unlock broadcast used to leave it translating the lock screen. */
-    private fun lockedNow() = keyguard.isKeyguardLocked || !power.isInteractive
+    private fun lockedNow() = screenOff || keyguard.isKeyguardLocked || !power.isInteractive
 
+    /** Locking pauses Peek. After unlocking, the tab comes back paused; tap it to resume. */
     private fun checkLock() {
         val now = lockedNow()
-        if (now != locked) { locked = now; stateChanged() }
+        if (now == locked) return
+        locked = now
+        if (now && enabled) paused = true
+        stateChanged()
+    }
+
+    /** Only listen to the screen while actually translating, so a paused or idle Peek costs
+     *  nothing: Android stops sending it events altogether. */
+    private var listening: Boolean? = null
+    private fun listen(on: Boolean) {
+        if (listening == on) return
+        val info = serviceInfo ?: return
+        info.eventTypes = if (on) EVENTS else 0
+        serviceInfo = info
+        listening = on
     }
     private var gen = 0                 // bumps whenever the screen moves; stale work is dropped
     private var queued = false
@@ -112,6 +153,7 @@ class TranslateService : AccessibilityService() {
     private var shown: List<Item> = emptyList()
     private var shownKey = ""
     private var shownA11yKey = ""
+    private var shownWindow = -1
 
     private val active get() = enabled && !paused && !cameraUp && !locked && !lockedNow()
 
@@ -147,7 +189,9 @@ class TranslateService : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         })
-        if (enabled) stateChanged()
+        // Left on last time (e.g. before a reboot): bring the tab back, paused.
+        if (!enabled && prefs.getBoolean("on", false)) { enabled = true; paused = true }
+        stateChanged()
     }
 
     // ---- on / off / pause / camera -----------------------------------------------------------
@@ -158,17 +202,18 @@ class TranslateService : AccessibilityService() {
         gen++
         handler.removeCallbacks(scanTask)
         queued = false
+        listen(active)
         if (active) {
             moved = true
             queue(0, true)
         } else {
             overlay.animate().cancel()
             overlay.items = emptyList()
-            shown = emptyList(); shownKey = ""; shownA11yKey = ""
+            shown = emptyList(); shownKey = ""; shownA11yKey = ""; shownWindow = -1
         }
     }
 
-    private fun togglePause() { paused = !paused; stateChanged() }
+    fun togglePause() { paused = !paused; stateChanged() }
 
     /** The camera screen hides the tab and stops screen translation while it's open. */
     fun setCameraUp(up: Boolean) {
@@ -187,18 +232,48 @@ class TranslateService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (enabled) checkLock()
         if (!active || e.packageName == packageName) return
+        val gap = MIN_SCAN_GAP_MS - (SystemClock.uptimeMillis() - lastScanEnd)
+        val refresh = maxOf(CONTENT_SETTLE_MS, gap)
         when (e.eventType) {
-            AccessibilityEvent.TYPE_VIEW_SCROLLED,
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+            AccessibilityEvent.TYPE_VIEW_SCROLLED -> {
+                // Hide only what sits inside the view that scrolled. A sliding banner or an
+                // auto-scrolling list used to hide the whole screen every few seconds, which is
+                // the English → Chinese → English flashing.
+                val b = Rect()
+                e.source?.getBoundsInScreen(b)
+                val showing = overlay.items
+                if (b.isEmpty || showing.isEmpty()) { moved(); return }
+                val keep = showing.filter { !Rect.intersects(it.rect, b) }
+                if (keep.size == showing.size) { queue(refresh, false); return }
+                if (keep.isEmpty()) { moved(); return }
+                gen++
                 moved = true
-                hideNow()
+                overlay.items = keep
                 queue(MOVE_SETTLE_MS, true)
             }
-            else -> {
-                val gap = MIN_SCAN_GAP_MS - (SystemClock.uptimeMillis() - lastScanEnd)
-                queue(maxOf(CONTENT_SETTLE_MS, gap), false)
-            }
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
+                // Samsung sends these for pop-ups, toasts and status bar changes too. Only hide
+                // if the app's own text has actually moved.
+                if (sameScreen()) queue(refresh, false) else moved()
+            else -> queue(refresh, false)
         }
+    }
+
+    private fun moved() {
+        moved = true
+        hideNow()
+        queue(MOVE_SETTLE_MS, true)
+    }
+
+    /** True if what's drawn still matches the screen: same app window, and every piece of real
+     *  screen text that has English over it is still there, in the same place. */
+    private fun sameScreen(): Boolean {
+        val showing = overlay.items
+        if (showing.isEmpty()) return false
+        val snap = collect()
+        if (snap.shotWindow != shownWindow) return false
+        val now = snap.items.mapTo(HashSet()) { itemKey(it) }
+        return showing.all { it.ocr || itemKey(it) in now }
     }
 
     /** A finger went down somewhere on screen: hide straight away, like Lens. */
@@ -253,7 +328,7 @@ class TranslateService : AccessibilityService() {
                 bmp?.recycle()
                 translateAll(all.map { it.zh }) {
                     finish()
-                    if (myGen == gen && active) commit(all, a11yKey)
+                    if (myGen == gen && active) commit(all, a11yKey, snap.shotWindow)
                 }
             }
         }
@@ -265,10 +340,11 @@ class TranslateService : AccessibilityService() {
         if (rescan) { rescan = false; queue(MOVE_SETTLE_MS, false) }
     }
 
-    private fun commit(all: List<Item>, a11yKey: String) {
+    private fun commit(all: List<Item>, a11yKey: String, window: Int) {
         val list = Label.dedupe(all.filter { i -> cache.get(i.zh)?.also { i.en = it } != null })
         moved = false
         shownA11yKey = a11yKey
+        shownWindow = window
         val key = keyOf(list)
         if (key == shownKey && overlay.items.isNotEmpty()) return
         val fadeIn = overlay.items.isEmpty()
@@ -281,9 +357,10 @@ class TranslateService : AccessibilityService() {
         }
     }
 
-    private fun keyOf(items: List<Item>) = items.joinToString("|") {
+    private fun itemKey(it: Item) =
         "${it.rect.left / 8},${it.rect.top / 8},${it.rect.width() / 8},${it.rect.height() / 8}:${it.zh}"
-    }
+
+    private fun keyOf(items: List<Item>) = items.joinToString("|") { itemKey(it) }
 
     /** Every visible window, top-most first. Text hidden under a higher window is skipped. */
     private fun collect(): Snap {

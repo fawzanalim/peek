@@ -160,7 +160,9 @@ class MainActivity : Activity() {
         runCatching { getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT) }
             .getOrDefault(false)
 
-    private fun batteryOn() = getSystemService(PowerManager::class.java)
+    private fun batterySkipped() = prefs.getBoolean("skipBattery", false)
+
+    private fun batteryOn() = batterySkipped() || getSystemService(PowerManager::class.java)
         .isIgnoringBatteryOptimizations(packageName)
 
     private fun allDone() = packReady() && accessOn() && sideButtonOn() && batteryOn()
@@ -340,7 +342,7 @@ class MainActivity : Activity() {
             actions = listOf((if (downloading) "Downloading…" else "Download") to { downloadPack() }),
             note = if (downloadFailed) "Download failed. Check the VPN is on, then try again." else null),
         screenAccessStep(),
-        Step("Side button", sideButtonOn(),
+        Step("Side button (optional)", sideButtonOn(),
             if (sideSkipped()) "Skipped · use the Start button" else "Hold the side button to start or stop",
             why = "Holding the side button will start and stop $name from any app. This replaces Gemini " +
                 "on that button. Circle to Search on the home button isn't affected.",
@@ -350,13 +352,18 @@ class MainActivity : Activity() {
                     "Digital assistant. It is by default."),
             actions = listOf("Open settings" to { openAssistant() }),
             hint = { HintView(this, HintView.Kind.ROW, "Device assistance app", dark) },
-            skip = "Skip, I'll use the Start button instead" to {
+            skip = "Skip, I'll use the tab or the Start button" to {
                 prefs.edit().putBoolean("skipSide", true).apply(); renderSetup()
             }),
-        Step("Battery", batteryOn(), "Unrestricted",
-            why = "Samsung closes background apps to save battery, which would switch $name off without warning.",
+        Step("Battery (optional)", batteryOn(), if (batterySkipped()) "Skipped" else "Unrestricted",
+            why = "Most people can skip this. Android keeps screen access running on its own, and " +
+                "$name uses no battery while it's paused. Only allow this if Samsung ever switches " +
+                "$name off by itself.",
             howTo = listOf("Tap Allow, then Allow again on the pop-up."),
-            actions = listOf("Allow" to { askBattery() })),
+            actions = listOf("Allow" to { askBattery() }),
+            skip = "Skip" to {
+                prefs.edit().putBoolean("skipBattery", true).apply(); renderSetup()
+            }),
     )
 
     private fun screenAccessStep(): Step {
@@ -560,15 +567,15 @@ class MainActivity : Activity() {
                 RectF(0f, 0f, width.toFloat(), height.toFloat()), false, -1, resources.displayMetrics.density * 0.8f)
         }, LinearLayout.LayoutParams(dp(28), dp(100)))
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, 0, 0) }
-        for (s in listOf("Pause: shows the original Chinese", "Camera: translate a photo or picture",
+        for (s in listOf("Pause: stops translating, uses no battery", "Camera: translate a photo or picture",
             "Close: turns $name off")) {
             labels.addView(tv(s, 14f, subColor), LinearLayout.LayoutParams(-1, dp(33)).apply { })
             (labels.getChildAt(labels.childCount - 1) as TextView).gravity = Gravity.CENTER_VERTICAL
         }
         tabRow.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
         tips.addView(tabRow)
-        tips.addView(tv("The tab sits on the right edge. Drag it up or down to move it. $name pauses " +
-            "while the phone is locked.", 13.5f, subColor).apply { setPadding(0, dp(12), 0, 0) })
+        tips.addView(tv("The tab sits on the right edge. Drag it up or down to move it. Leave it there paused " +
+            "and tap it when you need English. Locking the phone pauses $name.", 13.5f, subColor).apply { setPadding(0, dp(12), 0, 0) })
         root.addView(tips, mw(28))
 
         setScreen(Screen.HOME, root)
@@ -580,7 +587,7 @@ class MainActivity : Activity() {
         startBtn.text = if (on) "Stop translating" else "Start translating"
         startBtn.background = ripple(if (on) 0xFFD93025.toInt() else brand, 18)
         statusText.text = when {
-            on && TranslateService.paused -> "Paused"
+            on && TranslateService.paused -> "Paused · tap ▶ on the tab to translate"
             on -> "On. Switch to any app."
             sideSkipped() -> "Off"
             else -> "Off · or hold the side button in any app"

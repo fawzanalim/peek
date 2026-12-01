@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Peek</string>
+    <string name="a11y_desc">Lets Peek read the Chinese on your screen and draw English on top of it. Translation happens on your phone; screen content is not sent anywhere.</string>
+</resources>

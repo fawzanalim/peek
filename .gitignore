@@ -1,0 +1,20 @@
+# Gradle / Android Studio
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Built apps and signing keys: never commit these
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+
+# OS clutter
+.DS_Store
+Thumbs.db

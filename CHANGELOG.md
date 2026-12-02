@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3 — 2026-12-02
+
+- **Text sized like Lens.** The English now always stays inside the box the Chinese used. Each
+  label gets the biggest font that fits: on one line it's limited by the box's height or width,
+  whichever runs out first, and longer text wraps inside the box when that allows a bigger
+  size. No more labels spilling over the page.
+- **Less flashing.** Pop-ups, timers and other window changes now remove only the labels whose
+  text actually changed. Labels that are found again keep their place and colours. A line the
+  picture reader misses once stays up for one more scan instead of blinking.
+- **Rotation.** The tab goes back to its edge when you rotate the phone.
+- **Lock screen.** A second check now watches the display turning off, alongside the
+  screen-off and unlock signals.
+- **Fewer security warnings.** Peek no longer asks to ignore battery optimisation. The optional
+  battery step opens Peek's own settings page instead.
+
 ## 1.2 — 2026-12-01
 
 - **No more flashing.** A sliding banner or auto-scrolling list now only hides the English

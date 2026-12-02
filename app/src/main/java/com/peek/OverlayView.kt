@@ -19,6 +19,7 @@ internal val CJK = Regex("[\\u4e00-\\u9fff]")
 /** One piece of Chinese on screen (or in a photo) and how to paint its English. */
 class Item(val rect: Rect, val zh: String, val window: Int = 0, val ocr: Boolean = false) {
     var en: String? = null
+    var misses = 0          // scans in a row that didn't find it again (OCR only)
     var bg: Int = 0xFFF4F4F6.toInt()
     var fg: Int = 0xFF111111.toInt()
 }
@@ -26,9 +27,10 @@ class Item(val rect: Rect, val zh: String, val window: Int = 0, val ocr: Boolean
 /**
  * Paints English over a box in the box's own background and text colours, like Lens.
  *
- * English usually needs more room than the Chinese it replaces. It is first shrunk to fit the
- * box; if it still doesn't fit it may spill into empty space to the right or below, but never
- * onto a neighbouring box, so labels no longer pile on top of each other.
+ * Like Lens, the English always stays inside the box the Chinese used. The font is as big as
+ * the box allows: on one line it's limited by the box's height or width, whichever runs out
+ * first; for longer text it wraps inside the box if that allows a bigger size. The size changes
+ * from box to box, so the page keeps its original layout instead of spilling over.
  */
 object Label {
     private val bg = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -54,94 +56,59 @@ object Label {
     }
 
     /** Draws every item. [boxes] are the items' rectangles in canvas coordinates. */
+    @Suppress("UNUSED_PARAMETER")
     fun drawAll(c: Canvas, items: List<Item>, boxes: List<RectF>, bounds: RectF, d: Float) {
         for (i in items.indices) {
             val en = items[i].en ?: continue
-            val r = boxes[i]
-            // How far this label may grow before it would touch another box.
-            var maxR = minOf(bounds.right, r.right + r.width())
-            var maxB = minOf(bounds.bottom, r.bottom + r.height() * 1.5f)
-            for (j in boxes.indices) {
-                if (j == i) continue
-                val o = boxes[j]
-                val sideBySide = o.top < r.bottom && o.bottom > r.top
-                val stacked = o.left < r.right && o.right > r.left
-                if (sideBySide && o.left >= r.centerX()) maxR = minOf(maxR, maxOf(o.left, r.right))
-                if (stacked && o.top >= r.centerY()) maxB = minOf(maxB, maxOf(o.top, r.bottom))
-            }
-            maxR = maxOf(maxR, r.right)
-            maxB = maxOf(maxB, r.bottom)
-            val corner = RectF(r.right, r.bottom, maxR, maxB)
-            val cornerFree = corner.width() <= 0f || corner.height() <= 0f ||
-                boxes.indices.none { j -> j != i && RectF.intersects(boxes[j], corner) }
-            draw(c, r, maxR, if (cornerFree) maxB else r.bottom, maxB, en, items[i].bg, items[i].fg, d)
+            draw(c, boxes[i], en, items[i].bg, items[i].fg, d)
         }
     }
 
-    private fun build(text: String, avail: Int) =
+    private fun build(text: String, avail: Int, maxLines: Int = Int.MAX_VALUE) =
         StaticLayout.Builder.obtain(text, 0, text.length, tp, avail)
-            .setIncludePad(false).setLineSpacing(0f, 0.95f).build()
+            .setIncludePad(false).setLineSpacing(0f, 0.92f)
+            .setMaxLines(maxLines).setEllipsize(TextUtils.TruncateAt.END).build()
 
-    private fun fit(text: String, w: Float, h: Float, start: Float, min: Float, pad: Float): StaticLayout? {
-        val avail = (w - 2 * pad).toInt()
-        if (avail < 1) return null
-        var size = start
-        while (true) {
-            tp.textSize = size
-            val l = build(text, avail)
-            if (l.height <= h) return l
-            if (size <= min) return null
-            size = maxOf(min, size * 0.9f)
+    /** Biggest size (binary search) at which [text], wrapped to [w], is no taller than [h]. */
+    private fun wrapSize(text: String, w: Int, h: Float, lo: Float, hi: Float): Float {
+        var a = lo; var b = hi
+        repeat(9) {
+            val m = (a + b) / 2
+            tp.textSize = m
+            if (build(text, w).height <= h) a = m else b = m
         }
+        return a
     }
 
-    /**
-     * [r] is the Chinese box. The label may widen to [maxR], grow down to [maxB] at its own width,
-     * and grow both ways only down to [maxBWide] (that corner was checked for other boxes).
-     */
-    private fun draw(c: Canvas, r: RectF, maxR: Float, maxBWide: Float, maxB: Float,
-                     text: String, bgColor: Int, fgColor: Int, d: Float) {
+    private fun draw(c: Canvas, r: RectF, text: String, bgColor: Int, fgColor: Int, d: Float) {
         val w = r.width(); val h = r.height()
-        if (w < 2 || h < 2) return
-        val pad = minOf(2 * d, w * 0.05f)
-        val start = minOf(h * 0.62f, 20 * d).coerceAtLeast(7 * d)
-        val wide = maxR - r.left
-        val tall = maxB - r.top
-        val both = maxBWide - r.top
-        val tries = listOf(w to h, wide to h, w to tall, wide to both)
+        if (w < 3 || h < 3) return
+        val pad = minOf(1.5f * d, w * 0.04f)
+        val avail = (w - 2 * pad).toInt().coerceAtLeast(1)
+        val minSize = 5f * d
+        // The Chinese line's own height caps the size; tall boxes are several lines, not one huge one.
+        val cap = minOf(h * 0.78f, 22f * d)
 
-        var layout: StaticLayout? = null
-        var room = w to h
-        search@ for (min in floatArrayOf(minOf(start, 9 * d), 6.5f * d)) {
-            for (t in tries) {
-                val l = fit(text, t.first, t.second, start, min, pad)
-                if (l != null) { layout = l; room = t; break@search }
-            }
-        }
-        if (layout == null) {
-            // Still too long: the biggest free area, smallest size, cut short with an ellipsis.
-            room = wide to both
-            tp.textSize = 6.5f * d
-            val avail = (room.first - 2 * pad).toInt().coerceAtLeast(1)
-            val probe = build(text, avail)
-            val lineH = probe.height / probe.lineCount.coerceAtLeast(1)
-            val lines = (room.second / lineH.coerceAtLeast(1)).toInt().coerceAtLeast(1)
-            layout = StaticLayout.Builder.obtain(text, 0, text.length, tp, avail)
-                .setIncludePad(false).setLineSpacing(0f, 0.95f)
-                .setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
-        }
-        val l = layout!!
-        var textW = 0f
-        for (i in 0 until l.lineCount) textW = maxOf(textW, l.getLineWidth(i))
-        val boxW = minOf(room.first, maxOf(w, textW + 2 * pad + 1))
-        val boxH = minOf(room.second, maxOf(h, l.height.toFloat()))
+        // One line: the smaller of "fills the height" and "fills the width".
+        tp.textSize = 100f
+        val oneLine = minOf(cap, 100f * avail / tp.measureText(text).coerceAtLeast(1f))
+        // Wrapped inside the box: only worth it when it gives a bigger font.
+        val wrapped = if (h >= 2.2f * oneLine) wrapSize(text, avail, h, minSize, cap) else 0f
+        val wrap = wrapped > oneLine * 1.15f
+        val size = maxOf(if (wrap) wrapped else oneLine, minSize)
+
+        tp.textSize = size
+        val lines = if (wrap || oneLine < minSize) (h / (tp.fontSpacing * 0.92f)).toInt().coerceAtLeast(1) else 1
+        val l = build(text, avail, lines)
 
         bg.color = bgColor
-        c.drawRoundRect(r.left, r.top, r.left + boxW, r.top + boxH, 3 * d, 3 * d, bg)
+        c.drawRoundRect(r, 2.5f * d, 2.5f * d, bg)
         tp.color = fgColor
         c.save()
-        c.clipRect(r.left, r.top, r.left + boxW, r.top + boxH)
-        c.translate(r.left + pad, r.top + maxOf(0f, (boxH - l.height) / 2))
+        c.clipRect(r)
+        val textW = (0 until l.lineCount).maxOfOrNull { l.getLineWidth(it) } ?: 0f
+        val dx = if (l.lineCount == 1) maxOf(pad, (w - textW) / 2) else pad
+        c.translate(r.left + dx, r.top + maxOf(0f, (h - l.height) / 2))
         l.draw(c)
         c.restore()
     }

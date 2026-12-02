@@ -88,7 +88,8 @@ Peek's setup screen takes about three minutes and won't let you skip a required 
 2. **Screen access.** Turn on Peek's accessibility service so it can read the screen and draw on it.
 3. **Side button** (optional). Make Peek the digital assistant app so holding the side button
    toggles it. This replaces Gemini on that button; Circle to Search is unaffected.
-4. **Battery.** Allow unrestricted battery use so Samsung doesn't close Peek in the background.
+4. **Battery** (optional). Set Peek's battery use to Unrestricted, only if Samsung ever switches
+   it off by itself. A paused Peek uses no battery.
 
 ## Build
 

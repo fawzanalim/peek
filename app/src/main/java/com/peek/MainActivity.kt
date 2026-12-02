@@ -359,8 +359,8 @@ class MainActivity : Activity() {
             why = "Most people can skip this. Android keeps screen access running on its own, and " +
                 "$name uses no battery while it's paused. Only allow this if Samsung ever switches " +
                 "$name off by itself.",
-            howTo = listOf("Tap Allow, then Allow again on the pop-up."),
-            actions = listOf("Allow" to { askBattery() }),
+            howTo = listOf("Tap Open settings → Battery → Unrestricted."),
+            actions = listOf("Open settings" to { askBattery() }),
             skip = "Skip" to {
                 prefs.edit().putBoolean("skipBattery", true).apply(); renderSetup()
             }),
@@ -828,9 +828,8 @@ class MainActivity : Activity() {
     }
 
     private fun askBattery() {
-        runCatching {
-            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                Uri.parse("package:$packageName")))
-        }.onFailure { openAppInfo() }
+        // Peek no longer asks for the "ignore battery optimisations" permission: it's one of the
+        // things that gets sideloaded apps flagged. The app's own settings page does the same job.
+        openAppInfo()
     }
 }

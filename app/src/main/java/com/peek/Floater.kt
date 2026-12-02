@@ -104,8 +104,27 @@ class Floater(
 
     private fun relayout() { bubble?.let { runCatching { wm.updateViewLayout(it, lp) } } }
 
+    /** After a rotation: the screen's width changed, so put the tab back on its edge (or keep the
+     *  bubble on screen) using the new size. */
+    fun reposition() {
+        hideMenu()
+        hideTarget()
+        val v = bubble ?: return
+        val s = screen
+        if (v.round) {
+            placeFloat(lp.x.coerceAtMost(s.width() - ball), lp.y.coerceAtMost(s.height() - ball))
+        } else {
+            // Same spot down the side, as a share of the height.
+            val frac = prefs.getFloat("tabFrac", -1f)
+            val y = if (frac >= 0) (frac * s.height()).toInt() else lp.y
+            placeTab(v.left, y)
+        }
+        relayout()
+    }
+
     private fun saveTab() = prefs.edit().putString("mode", "tab")
-        .putString("side", if (bubble?.left == true) "L" else "R").putInt("tabY", lp.y).apply()
+        .putString("side", if (bubble?.left == true) "L" else "R").putInt("tabY", lp.y)
+        .putFloat("tabFrac", lp.y.toFloat() / screen.height()).apply()
 
     private fun saveFloat() = prefs.edit().putString("mode", "float").putInt("fx", lp.x).putInt("fy", lp.y).apply()
 

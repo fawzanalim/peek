@@ -12,8 +12,8 @@ android {
         applicationId = "com.peek"
         minSdk = 34
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.2"
+        versionCode = 5
+        versionName = "1.3"
         ndk { abiFilters += "arm64-v8a" }   // S26 only; keeps the APK small
     }
     // Release signing. The key and its passwords live in keystore.properties at the repo root

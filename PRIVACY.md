@@ -57,7 +57,6 @@ Peek has no account, no analytics of its own, no ads and no server.
 | Accessibility service | Read on-screen text, take screenshots of the current app, draw the English overlay. |
 | Camera | The camera translation screen. Only while that screen is open; the camera turns off while a photo is shown. |
 | Internet, network state | Added by Google ML Kit, for the language pack download and its diagnostics. |
-| Ignore battery optimisation | Keep Samsung from closing Peek in the background. |
 
 ## Uninstalling
 

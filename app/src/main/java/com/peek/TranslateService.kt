@@ -13,6 +13,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.Region
+import android.hardware.display.DisplayManager
+import android.util.Log
+import android.view.Display
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -83,6 +86,7 @@ class TranslateService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_SCROLLED or
             AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED
 
+        private const val TAG = "Peek"
         private const val MAX_ITEMS = 150
         private const val MOVE_SETTLE_MS = 160L
         private const val CONTENT_SETTLE_MS = 400L
@@ -109,12 +113,24 @@ class TranslateService : AccessibilityService() {
     var screenOff = false
     private val lockWatcher = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
+            Log.d(TAG, "lock broadcast ${i.action}")
             when (i.action) {
                 Intent.ACTION_SCREEN_OFF -> screenOff = true
                 Intent.ACTION_USER_PRESENT -> screenOff = false
                 // No lock screen at all (lock type None): there's no unlock broadcast.
                 Intent.ACTION_SCREEN_ON -> if (!keyguard.isKeyguardLocked) screenOff = false
             }
+            checkLock()
+        }
+    }
+    /** A second, independent signal: the display itself turning off (or into Always On Display). */
+    private val displayWatcher = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) {}
+        override fun onDisplayRemoved(id: Int) {}
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            val st = getSystemService(DisplayManager::class.java).getDisplay(id)?.state ?: return
+            if (st != Display.STATE_ON) { Log.d(TAG, "display state $st"); screenOff = true }
             checkLock()
         }
     }
@@ -128,6 +144,7 @@ class TranslateService : AccessibilityService() {
         val now = lockedNow()
         if (now == locked) return
         locked = now
+        Log.d(TAG, "locked=$now")
         if (now && enabled) paused = true
         stateChanged()
     }
@@ -189,6 +206,7 @@ class TranslateService : AccessibilityService() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_USER_PRESENT)
         })
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displayWatcher, handler)
         // Left on last time (e.g. before a reboot): bring the tab back, paused.
         if (!enabled && prefs.getBoolean("on", false)) { enabled = true; paused = true }
         stateChanged()
@@ -251,29 +269,37 @@ class TranslateService : AccessibilityService() {
                 overlay.items = keep
                 queue(MOVE_SETTLE_MS, true)
             }
-            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ->
-                // Samsung sends these for pop-ups, toasts and status bar changes too. Only hide
-                // if the app's own text has actually moved.
-                if (sameScreen()) queue(refresh, false) else moved()
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> prune(refresh)
             else -> queue(refresh, false)
         }
     }
 
-    private fun moved() {
+    private fun moved(why: String = "moved") {
+        Log.d(TAG, "hide all: $why")
         moved = true
         hideNow()
         queue(MOVE_SETTLE_MS, true)
     }
 
-    /** True if what's drawn still matches the screen: same app window, and every piece of real
-     *  screen text that has English over it is still there, in the same place. */
-    private fun sameScreen(): Boolean {
+    /**
+     * Samsung sends window-state events for pop-ups, toasts, status bar changes and countdown
+     * timers too. Instead of hiding everything (the flashing), drop only the labels whose text
+     * is gone or has moved. Only a different app, or most of the text changing, hides it all.
+     */
+    private fun prune(refresh: Long) {
         val showing = overlay.items
-        if (showing.isEmpty()) return false
+        if (showing.isEmpty()) { queue(refresh, false); return }
         val snap = collect()
-        if (snap.shotWindow != shownWindow) return false
+        if (snap.shotWindow != shownWindow) { moved("window changed"); return }
         val now = snap.items.mapTo(HashSet()) { itemKey(it) }
-        return showing.all { it.ocr || itemKey(it) in now }
+        val fixed = showing.count { !it.ocr }
+        val keep = showing.filter { it.ocr || itemKey(it) in now }
+        val lost = showing.size - keep.size
+        when {
+            lost == 0 -> queue(refresh, false)
+            fixed > 0 && lost * 2 > fixed -> moved("most text changed")
+            else -> { overlay.items = keep; queue(refresh, false) }
+        }
     }
 
     /** A finger went down somewhere on screen: hide straight away, like Lens. */
@@ -341,7 +367,8 @@ class TranslateService : AccessibilityService() {
     }
 
     private fun commit(all: List<Item>, a11yKey: String, window: Int) {
-        val list = Label.dedupe(all.filter { i -> cache.get(i.zh)?.also { i.en = it } != null })
+        val fresh = Label.dedupe(all.filter { i -> cache.get(i.zh)?.also { i.en = it } != null })
+        val list = steady(fresh, if (window == shownWindow && !moved) overlay.items else emptyList())
         moved = false
         shownA11yKey = a11yKey
         shownWindow = window
@@ -355,6 +382,29 @@ class TranslateService : AccessibilityService() {
             overlay.alpha = 0f
             overlay.animate().alpha(1f).setDuration(110).start()
         }
+    }
+
+    /**
+     * Keeps the screen steady between scans. A label that is found again (same text, about the
+     * same place) keeps its old position and colours, so nothing jiggles or re-fades. The picture
+     * reader sometimes misses a line for one scan; that label stays up for one more scan instead
+     * of blinking off and on.
+     */
+    private fun steady(fresh: List<Item>, prev: List<Item>): List<Item> {
+        if (prev.isEmpty()) return fresh
+        val tol = (10 * resources.displayMetrics.density).toInt()
+        fun near(a: Rect, b: Rect) = a.left in b.left - tol..b.left + tol &&
+            a.top in b.top - tol..b.top + tol &&
+            a.right in b.right - tol..b.right + tol && a.bottom in b.bottom - tol..b.bottom + tol
+        val used = HashSet<Item>()
+        val out = ArrayList<Item>(fresh.size)
+        for (n in fresh) {
+            val p = prev.firstOrNull { it !in used && it.zh == n.zh && near(it.rect, n.rect) }
+            if (p != null) { used.add(p); p.misses = 0; p.en = n.en; out.add(p) } else out.add(n)
+        }
+        for (p in prev) if (p !in used && p.ocr && p.misses < 1 &&
+            out.none { Rect.intersects(it.rect, p.rect) }) { p.misses++; out.add(p) }
+        return out
     }
 
     private fun itemKey(it: Item) =
@@ -472,6 +522,14 @@ class TranslateService : AccessibilityService() {
         }
     }
 
+    /** Rotating: the tab goes back to its edge, and the old English is cleared. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (!::floater.isInitialized) return
+        floater.reposition()
+        if (active) moved("rotated")
+    }
+
     override fun onInterrupt() {}
 
     override fun onDestroy() {
@@ -479,6 +537,7 @@ class TranslateService : AccessibilityService() {
         enabled = false
         if (::floater.isInitialized) floater.hide()
         runCatching { unregisterReceiver(lockWatcher) }
+        runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(displayWatcher) }
         runCatching { wm.removeView(overlay) }
         runCatching { translator.close() }
         runCatching { recognizer.close() }

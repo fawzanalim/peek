@@ -228,6 +228,8 @@ class TranslateService : AccessibilityService() {
             overlay.animate().cancel()
             overlay.items = emptyList()
             shown = emptyList(); shownKey = ""; shownA11yKey = ""; shownWindow = -1
+            // Zero retention: paused, off or locked means the translations in memory are wiped.
+            if (!enabled || paused || locked) cache.clear()
         }
     }
 

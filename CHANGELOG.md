@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4 — 2026-12-03
+
+- **Zero data retention.** Translations are held in memory only while Peek is on and wiped when
+  you pause it, close it or lock the phone. Nothing is written to storage, and the translations
+  older versions saved are deleted on first run.
+- **No usage statistics.** ML Kit's anonymous usage reporting is switched off; the only internet
+  use left is the one-time language pack download.
+- **Version in Settings.** Settings → Help now shows the installed version; tap it to check
+  GitHub for a newer one.
+
 ## 1.3 — 2026-12-02
 
 - **Text sized like Lens.** The English now always stays inside the box the Chinese used. Each

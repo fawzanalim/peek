@@ -645,12 +645,12 @@ class MainActivity : Activity() {
         help.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, 1))
         help.addView(settingsRow("Report a problem", "Open an issue on GitHub", null) { openLink("$REPO/issues") })
         help.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(-1, 1))
-        help.addView(settingsRow("Updates", "Download the latest version from GitHub", null) {
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
+        help.addView(settingsRow("Version $version", "Tap to check GitHub for a newer one", null) {
             openLink("$REPO/releases/latest")
         })
         root.addView(help, mw(8))
 
-        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: ""
         root.addView(tv("$name $version · Built for Galaxy S26 Ultra", 13f, subColor).apply {
             gravity = Gravity.CENTER; setPadding(0, dp(28), 0, 0)
         }, mw())
@@ -699,31 +699,18 @@ class MainActivity : Activity() {
             "the app you're in so it can read Chinese inside pictures. In the camera: the photo you take " +
             "or pick. It skips its own screens, pauses on the lock screen, and can't see apps that block " +
             "screenshots, such as banking apps.")
-        item("What it keeps", "Screenshots and photos are used once, in memory, and thrown away; they're " +
-            "never saved. Translations it has already made (the Chinese and its English) are kept inside " +
-            "$name so repeats are instant. You can clear them below.")
+        item("What it keeps", "Nothing. Screenshots and photos are read once, in memory, and thrown " +
+            "away; they're never saved. Translations are held in memory only while $name is on, so " +
+            "repeats are instant, and are wiped when you pause it, close it or lock the phone. " +
+            "Nothing is written to storage.")
         item("What it sends", "Nothing from your screen or photos ever leaves the phone. The only " +
-            "internet use is downloading the Google language pack. Google's ML Kit may also report " +
-            "anonymous usage stats, like how fast a translation ran, never your text or images.")
+            "internet use is downloading the Google language pack. ML Kit's usage reporting is " +
+            "switched off in $name, so it sends no stats either.")
         item("Check for yourself", "$name is open source. Every line that touches your screen is " +
             "public at github.com/fawzanalim/peek.")
-        item("Uninstalling", "Removes everything: the language pack, saved translations and settings. " +
+        item("Uninstalling", "Removes everything: the language pack and settings. " +
             "$name doesn't use Android backup, so nothing comes back if you reinstall.")
 
-        val n = Cache.of(this).size()
-        c.addView(button(if (n > 0) "Clear saved translations ($n)" else "No saved translations",
-            primary = false) {
-            if (n > 0) android.app.AlertDialog.Builder(this)
-                .setTitle("Clear saved translations?")
-                .setMessage("$name forgets the $n translations it has saved. Text you see again is " +
-                    "translated fresh, a little slower the first time.")
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Clear") { _, _ ->
-                    Cache.of(this).clear()
-                    showSettings(animate = false)
-                }
-                .show()
-        }, mw(16))
         return c
     }
 

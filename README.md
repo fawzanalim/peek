@@ -69,7 +69,7 @@ There is no store listing.
 for apps installed from a file or a browser. Installing with `adb` avoids that lock:
 
 ```sh
-adb install -r Peek-1.3.apk      # use the file name of the version you downloaded
+adb install -r Peek-1.4.apk      # use the file name of the version you downloaded
 ```
 
 If you open the APK on the phone instead, Peek's setup screen walks you through lifting the lock
@@ -82,7 +82,7 @@ exactly where to tap.
 c3:32:93:97:42:25:4f:bf:03:fc:4b:93:0c:f6:17:f7:2b:df:6a:ad:60:40:32:88:38:94:b4:7f:7f:59:19:90
 ```
 
-which you can compare with `apksigner verify --print-certs Peek-1.3.apk`. Each release also lists
+which you can compare with `apksigner verify --print-certs Peek-1.4.apk`. Each release also lists
 the APK's own SHA-256.
 
 Updates install over the top and keep your settings. To see which version you have, open
@@ -122,11 +122,10 @@ Short version: **everything happens on your phone.**
   screens, pauses on the lock screen, and can't see apps that block screenshots (such as banking
   apps).
 - Screenshots and photos are used once, in memory, and never saved.
-- Translations it has made are kept inside Peek so repeated text is instant. You can clear them in
-  **Settings → Privacy**.
+- **Zero data retention.** Translations are held in memory only while Peek is on and wiped when
+  you pause it, close it or lock the phone. Nothing is written to storage.
 - Nothing from your screen or photos leaves the phone. The only internet use is downloading the
-  language pack. Google's ML Kit library may send Google anonymous usage statistics (such as how
-  long a translation took); it never sends your text or images.
+  language pack. ML Kit's anonymous usage statistics are switched off, so Peek sends nothing else.
 - Uninstalling deletes everything. Peek opts out of Android backup, so nothing returns on reinstall.
 
 Full details: [PRIVACY.md](PRIVACY.md).
@@ -141,7 +140,7 @@ TranslateService (accessibility service)
   2. shoot     screenshot of the app window only, never Peek's own layers
   3. read      ML Kit Chinese text recognition on the screenshot (text inside images)
   4. colour    sample each box's background and text colour from the screenshot
-  5. translate ML Kit on-device translation, cached in SQLite
+  5. translate ML Kit on-device translation, cached in memory only
   6. draw      OverlayView paints English over each box; touching or scrolling hides it
 ```
 
@@ -152,7 +151,7 @@ TranslateService (accessibility service)
 | `Floater.kt`, `BubbleView.kt` | The edge tab, floating bubble, its menu and the drag-to-close target |
 | `CameraActivity.kt` | Camera and gallery translation |
 | `MainActivity.kt`, `HintView.kt`, `DemoView.kt` | Intro, guided setup, home and settings screens |
-| `Cache.kt` | Saved translations (on the phone only) |
+| `Cache.kt` | Translations held in memory while Peek is on (never saved) |
 | `AssistActivity.kt`, `ToggleTile.kt` | Side-button and Quick Settings entry points |
 
 ## Limitations

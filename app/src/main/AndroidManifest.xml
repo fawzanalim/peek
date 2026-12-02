@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
@@ -7,6 +8,12 @@
     <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
         android:theme="@style/App">
+
+        <!-- Zero data sent: ML Kit's usage reporting goes through Google's "datatransport" library.
+             Without its backend registry, queued reports have nowhere to go and are deleted
+             instead of uploaded. Translation and the language pack download are unaffected. -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

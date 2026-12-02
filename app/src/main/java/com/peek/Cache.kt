@@ -1,56 +1,38 @@
 package com.peek
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
-import java.util.concurrent.Executors
 
 /**
- * Translations already made (Chinese → English), kept in memory and on disk inside Peek so that
- * text seen again is instant. One shared copy per app, so clearing it from Settings clears it
- * for the screen translator and the camera alike. Never leaves the phone.
+ * Translations made while Peek is on (Chinese → English), so text seen again is instant.
+ *
+ * Kept in memory only, never written to storage, and capped in size. It is wiped whenever Peek
+ * is paused, turned off or the phone locks, and it's gone if Android stops Peek. Nothing is
+ * retained between sessions. One shared copy for the screen translator and the camera.
  */
-class Cache private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "cache.db", null, 1) {
+class Cache private constructor() {
 
     companion object {
+        private const val MAX = 2000
         @Volatile private var shared: Cache? = null
         fun of(ctx: Context): Cache = shared ?: synchronized(this) {
-            shared ?: Cache(ctx.applicationContext).also { shared = it }
+            shared ?: Cache().also {
+                shared = it
+                // Versions before 1.4 saved translations to disk. Remove that file for good.
+                runCatching { ctx.applicationContext.deleteDatabase("cache.db") }
+            }
         }
     }
 
-    private val mem = HashMap<String, String>()
-    private val io = Executors.newSingleThreadExecutor()
-
-    init {
-        readableDatabase.rawQuery("SELECT zh, en FROM t", null).use {
-            while (it.moveToNext()) mem[it.getString(0)] = it.getString(1)
-        }
+    // Access-ordered: the least recently used entry is dropped first once full.
+    private val mem = object : LinkedHashMap<String, String>(256, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>) = size > MAX
     }
-
-    override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE t (zh TEXT PRIMARY KEY, en TEXT)")
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {}
 
     @Synchronized fun get(zh: String): String? = mem[zh]
 
-    @Synchronized fun put(zh: String, en: String) {
-        mem[zh] = en
-        io.execute {
-            writableDatabase.execSQL("INSERT OR REPLACE INTO t VALUES (?, ?)", arrayOf(zh, en))
-        }
-    }
+    @Synchronized fun put(zh: String, en: String) { mem[zh] = en }
 
     @Synchronized fun size() = mem.size
 
-    /** Forget every saved translation, in memory and on disk. */
-    @Synchronized fun clear() {
-        mem.clear()
-        io.execute {
-            writableDatabase.execSQL("DELETE FROM t")
-            writableDatabase.execSQL("VACUUM")
-        }
-    }
+    @Synchronized fun clear() = mem.clear()
 }

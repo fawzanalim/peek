@@ -11,6 +11,11 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/fawzanalim/peek/releases/latest"><img src="https://img.shields.io/github/v/release/fawzanalim/peek?label=latest%20version" alt="Latest version"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/changelog-what's%20new-blue" alt="Changelog"></a>
+</p>
+
+<p align="center">
   <img src="docs/demo.gif" width="380" alt="Peek's intro animation: hold the side button, English appears over a Chinese shopping app, hides while scrolling, and the edge tab turns it off">
 </p>
 
@@ -29,18 +34,21 @@ same colours, like Google Lens but live and in every app.
 
 - **Works in any app.** Reads the text apps expose to Android, and also reads Chinese inside images
   and screenshots, so banners, posters and buttons drawn as pictures are translated too.
+- **Looks like the app itself.** Like Lens, each English label stays inside the box the Chinese
+  used, at the biggest font that fits, in the text's own colours.
 - **Stays out of your way.** Scroll or tap as usual: the English hides while the screen moves and
-  comes back when it settles. Labels never cover each other; long English shrinks or uses free
-  space next to the text.
+  comes back when it settles. Busy apps with videos, timers and sliding banners only update the
+  labels that actually changed, so the rest doesn't flash.
 - **Camera and photos.** Point the camera at a menu or sign, or pick a picture from the gallery.
   Hold **Original** to compare.
 - **Three ways to turn it on:** hold the side button (Peek can be the digital assistant app), the
   Quick Settings tile, or the **Start** button in the app.
 - **A control that moves with you.** A tab on the screen edge pauses it, opens the camera or closes
-  it. Hold the tab to turn it into a floating bubble; tap the bubble for the same three options;
+  it. You can leave it there all day: a paused Peek uses no battery, and the tab comes back after a
+  restart. Hold the tab to turn it into a floating bubble; tap the bubble for the same three options;
   drop it on either edge to dock it there, or drag it onto the ✕ at the bottom to turn Peek off.
 - **Private and offline.** Translation runs on the phone with Google ML Kit. Nothing on your screen
-  or in your photos is sent anywhere. Peek pauses itself while the phone is locked.
+  or in your photos is sent anywhere. Locking the phone pauses Peek; tap the tab to resume.
 
 ## Requirements
 
@@ -61,7 +69,7 @@ There is no store listing.
 for apps installed from a file or a browser. Installing with `adb` avoids that lock:
 
 ```sh
-adb install Peek-1.1.apk
+adb install -r Peek-1.3.apk      # use the file name of the version you downloaded
 ```
 
 If you open the APK on the phone instead, Peek's setup screen walks you through lifting the lock
@@ -74,15 +82,16 @@ exactly where to tap.
 c3:32:93:97:42:25:4f:bf:03:fc:4b:93:0c:f6:17:f7:2b:df:6a:ad:60:40:32:88:38:94:b4:7f:7f:59:19:90
 ```
 
-which you can compare with `apksigner verify --print-certs Peek-1.1.apk`. Each release also lists
+which you can compare with `apksigner verify --print-certs Peek-1.3.apk`. Each release also lists
 the APK's own SHA-256.
 
-Updates install over the top and keep your settings. A build you made yourself is signed with a
+Updates install over the top and keep your settings. To see which version you have, open
+**Settings** in Peek; the version is at the bottom. A build you made yourself is signed with a
 different key, so uninstall it before installing a release (and vice versa).
 
 ## First run
 
-Peek's setup screen takes about three minutes and won't let you skip a required step:
+Peek's setup screen takes about three minutes. Steps 1 and 2 are required; 3 and 4 can be skipped:
 
 1. **Google language pack.** Download the offline Chinese → English pack (VPN on in China).
 2. **Screen access.** Turn on Peek's accessibility service so it can read the screen and draw on it.
